@@ -68,10 +68,12 @@ class _ModelLibraryBodyState extends State<_ModelLibraryBody> {
                   ),
                 if (!widget.showBackButton) const SizedBox(width: 12),
                 Text(
-                  'Models',
+                  'NEURAL MODELS // NAVI',
                   style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Consolas',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.1,
                     color: context.text,
                   ),
                 ),

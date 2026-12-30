@@ -13,6 +13,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  // Single-instance check: if an existing visible window is already open,
+  // restore and focus it instead of launching a second instance that would
+  // deadlock on Hive's chats.lock file.
+  HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"NAVI");
+  if (existing != nullptr) {
+    if (::IsIconic(existing)) {
+      ::ShowWindow(existing, SW_RESTORE);
+    }
+    ::SetForegroundWindow(existing);
+    return EXIT_SUCCESS;
+  }
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -27,7 +39,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"portable_ai_flutter", origin, size)) {
+  if (!window.Create(L"NAVI", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
@@ -39,5 +51,5 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   ::CoUninitialize();
-  return EXIT_SUCCESS;
+  ::ExitProcess(EXIT_SUCCESS);
 }

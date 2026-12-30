@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../theme/app_colors.dart';
@@ -6,6 +7,7 @@ import '../controllers/chat_controller.dart';
 import '../controllers/model_controller.dart';
 import '../controllers/theme_controller.dart';
 import '../services/llm_service.dart';
+import '../services/navi_audio_service.dart';
 import '../widgets/chat_sidebar.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/typing_indicator.dart';
@@ -45,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    NaviAudioService.stop();
     _scrollController.removeListener(_handleChatScroll);
     _scrollController.dispose();
     _msgController.dispose();
@@ -758,18 +761,27 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-          // Main content
+          // Main content with subtle Copland / Wired ambient backdrop
           Expanded(
-            child: Column(
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                _buildDesktopTopBar(),
-                Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 800),
-                      child: _buildChatArea(),
-                    ),
+                if (context.isDark)
+                  const IgnorePointer(
+                    child: CustomPaint(painter: _WiredAmbientPainter()),
                   ),
+                Column(
+                  children: [
+                    _buildDesktopTopBar(),
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 860),
+                          child: _buildChatArea(),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -784,8 +796,8 @@ class _HomeScreenState extends State<HomeScreen> {
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: context.bg,
-        border: Border(bottom: BorderSide(color: context.border, width: 0.5)),
+        color: context.bgPanel.withValues(alpha: 0.92),
+        border: Border(bottom: BorderSide(color: context.border, width: 1)),
       ),
       child: Row(
         children: [
@@ -795,46 +807,57 @@ class _HomeScreenState extends State<HomeScreen> {
               _sidebarOpen
                   ? Icons.view_sidebar_rounded
                   : Icons.view_sidebar_outlined,
-              size: 20,
+              size: 19,
               color: context.textM,
             ),
             onPressed: () => setState(() => _sidebarOpen = !_sidebarOpen),
-            tooltip: 'Toggle sidebar',
+            tooltip: 'Toggle panel kiri',
           ),
 
           const SizedBox(width: 8),
 
-          // Model selector dropdown
+          // Model selector chip (NAVI Node)
           Obx(() {
             final fname = _modelCtrl.selectedModelFilename.value;
             final info = fname != null ? _modelCtrl.getModelInfo(fname) : null;
             return InkWell(
               onTap: () => Get.toNamed('/models'),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(5),
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
+                  horizontal: 10,
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: context.bgHover.withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(5),
+                  color: context.bgInput,
+                  border: Border.all(color: context.border, width: 1),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      info?.name ?? (fname ?? 'Select Model'),
+                      'NODE // ',
                       style: TextStyle(
-                        fontSize: 14,
+                        fontFamily: 'Consolas',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.accent.withValues(alpha: 0.85),
+                      ),
+                    ),
+                    Text(
+                      info?.name ?? (fname ?? 'Pilih Model'),
+                      style: TextStyle(
+                        fontFamily: 'Consolas',
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: context.text,
                       ),
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 6),
                     Icon(
                       Icons.keyboard_arrow_down_rounded,
-                      size: 20,
+                      size: 18,
                       color: context.textM,
                     ),
                   ],
@@ -851,8 +874,8 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 8,
-                  height: 8,
+                  width: 7,
+                  height: 7,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: _llm.isLoadingModel.value
@@ -865,37 +888,49 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(width: 6),
                 Text(
                   _llm.isLoadingModel.value
-                      ? 'Loading... ${(_llm.loadingProgress.value * 100).toInt()}%'
+                      ? 'LINKING ${(_llm.loadingProgress.value * 100).toInt()}%'
                       : _llm.isLoaded.value
-                      ? 'Ready'
-                      : 'No Model',
-                  style: TextStyle(fontSize: 12, color: context.textD),
+                      ? 'WIRED ONLINE'
+                      : 'OFFLINE',
+                  style: TextStyle(
+                    fontFamily: 'Consolas',
+                    fontSize: 11,
+                    letterSpacing: 0.8,
+                    color: _llm.isLoaded.value ? AppColors.accent : context.textD,
+                  ),
                 ),
                 if (_llm.isLoaded.value && !_llm.isLoadingModel.value) ...[
-                  const SizedBox(width: 8),
-                  // Unload button on desktop
+                  const SizedBox(width: 10),
                   InkWell(
                     onTap: () => _modelCtrl.unloadCurrentModel(),
                     borderRadius: BorderRadius.circular(4),
-                    child: Padding(
+                    child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: AppColors.orange.withValues(alpha: 0.4),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Icon(
                             Icons.eject_rounded,
-                            size: 14,
+                            size: 13,
                             color: AppColors.orange,
                           ),
-                          const SizedBox(width: 3),
+                          const SizedBox(width: 4),
                           Text(
-                            'Unload',
+                            'UNLOAD',
                             style: TextStyle(
-                              fontSize: 11,
-                              color: context.textD,
+                              fontFamily: 'Consolas',
+                              fontSize: 10,
+                              letterSpacing: 0.6,
+                              color: context.textM,
                             ),
                           ),
                         ],
@@ -904,17 +939,35 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
                 if (_llm.isGenerating.value) ...[
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Text(
                     '${_llm.tokensPerSecond.value.toStringAsFixed(1)} t/s',
-                    style: TextStyle(fontSize: 12, color: context.textM),
+                    style: const TextStyle(
+                      fontFamily: 'Consolas',
+                      fontSize: 11,
+                      color: AppColors.accentHi,
+                    ),
                   ),
                 ],
               ],
             ),
           ),
 
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
+
+          // Replay "Present Day, Present Time" audio
+          IconButton(
+            icon: Icon(Icons.volume_up_outlined, size: 19, color: context.textM),
+            onPressed: () => NaviAudioService.playIntro(onlyOnce: false),
+            tooltip: 'Putar suara "Present Day, Present Time"',
+          ),
+
+          // Models shortcut
+          IconButton(
+            icon: Icon(Icons.memory_rounded, size: 19, color: context.textM),
+            onPressed: () => Get.toNamed('/models'),
+            tooltip: 'Neural Models',
+          ),
 
           // Theme toggle
           Obx(
@@ -923,19 +976,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 _themeCtrl.isDarkMode
                     ? Icons.light_mode_outlined
                     : Icons.dark_mode_outlined,
-                size: 20,
+                size: 19,
                 color: context.textM,
               ),
               onPressed: () => _themeCtrl.toggleTheme(),
-              tooltip: 'Toggle theme',
+              tooltip: 'Ganti Tema',
             ),
           ),
 
           // Settings
           IconButton(
-            icon: Icon(Icons.settings_outlined, size: 20, color: context.textM),
+            icon: Icon(Icons.tune_rounded, size: 19, color: context.textM),
             onPressed: () => Get.toNamed('/settings'),
-            tooltip: 'Settings',
+            tooltip: 'System Config',
           ),
         ],
       ),
@@ -994,44 +1047,118 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildWelcome() {
+    const quickPrompts = [
+      'Halo Lain, siapa dirimu?',
+      'Jelaskan konsep The Wired secara singkat.',
+      'Bantu saya menganalisis sebuah ide.',
+    ];
+
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 56,
-              height: 56,
+              width: 76,
+              height: 76,
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                gradient: AppColors.accentGradient,
-                borderRadius: BorderRadius.circular(16),
+                color: AppColors.darkBg,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: AppColors.accent.withValues(alpha: 0.7),
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.accent.withValues(alpha: 0.16),
+                    blurRadius: 28,
+                    spreadRadius: 2,
+                  ),
+                ],
               ),
-              child: const Icon(
-                Icons.bolt_rounded,
-                size: 32,
-                color: Colors.white,
-              ),
+              child: Image.asset('assets/copland_logo.png', fit: BoxFit.contain),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
             Text(
-              'How can I help you?',
+              'PRESENT DAY, PRESENT TIME.',
+              textAlign: TextAlign.center,
               style: TextStyle(
+                fontFamily: 'Georgia',
                 fontSize: 22,
-                fontWeight: FontWeight.w600,
+                letterSpacing: 1.8,
                 color: context.text,
               ),
             ),
-            const SizedBox(height: 8),
-            Obx(
-              () => Text(
-                _llm.isLoaded.value
-                    ? 'Type a message below to get started.'
-                    : 'Select a model first to begin chatting.',
-                style: TextStyle(fontSize: 14, color: context.textM),
-                textAlign: TextAlign.center,
+            const SizedBox(height: 6),
+            Text(
+              'NAVI TERMINAL // COPLAND OS ENTERPRISE',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Consolas',
+                fontSize: 11,
+                letterSpacing: 1.4,
+                color: AppColors.accent.withValues(alpha: 0.85),
               ),
             ),
+            const SizedBox(height: 14),
+            Obx(() {
+              final loaded = _llm.isLoaded.value;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    loaded
+                        ? 'Terhubung ke The Wired. Ketik pesan di bawah atau pilih perintah cepat.'
+                        : 'Belum ada model aktif. Buka Neural Models untuk memuat model AI Anda.',
+                    style: TextStyle(fontSize: 13.5, color: context.textM),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  if (!loaded)
+                    ElevatedButton.icon(
+                      onPressed: () => Get.toNamed('/models'),
+                      icon: const Icon(Icons.memory_rounded, size: 16),
+                      label: const Text('OPEN NEURAL MODELS'),
+                    )
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: quickPrompts.map((prompt) {
+                        return InkWell(
+                          onTap: () {
+                            _msgController.text = prompt;
+                            _send();
+                          },
+                          borderRadius: BorderRadius.circular(5),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.bgPanel.withValues(alpha: 0.85),
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(color: context.border),
+                            ),
+                            child: Text(
+                              '> $prompt',
+                              style: TextStyle(
+                                fontFamily: 'Consolas',
+                                fontSize: 12,
+                                color: context.textM,
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                ],
+              );
+            }),
           ],
         ),
       ),
@@ -1043,13 +1170,13 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: Container(
         decoration: BoxDecoration(
-          color: context.bgInput,
-          border: Border.all(color: context.border),
-          borderRadius: BorderRadius.circular(24),
+          color: context.bgInput.withValues(alpha: 0.95),
+          border: Border.all(color: context.border, width: 1),
+          borderRadius: BorderRadius.circular(6),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(context.isDark ? 0.15 : 0.04),
-              blurRadius: 8,
+              color: Colors.black.withValues(alpha: context.isDark ? 0.3 : 0.05),
+              blurRadius: 12,
               offset: const Offset(0, 2),
             ),
           ],
@@ -1057,46 +1184,77 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            // Text field
-            Expanded(
-              child: TextField(
-                controller: _msgController,
-                maxLines: 5,
-                minLines: 1,
-                textInputAction: TextInputAction.newline,
+            Padding(
+              padding: const EdgeInsets.only(left: 14, bottom: 15),
+              child: Text(
+                '>',
                 style: TextStyle(
-                  fontSize: 15,
-                  color: context.text,
-                  height: 1.4,
+                  fontFamily: 'Consolas',
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.accent.withValues(alpha: 0.9),
                 ),
-                decoration: InputDecoration(
-                  hintText: 'Ask anything...',
-                  hintStyle: TextStyle(color: context.textD),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.fromLTRB(24, 14, 8, 14),
+              ),
+            ),
+            // Text field (Enter = Send, Shift+Enter = Newline)
+            Expanded(
+              child: Focus(
+                onKeyEvent: (node, event) {
+                  if (event is KeyDownEvent &&
+                      (event.logicalKey == LogicalKeyboardKey.enter ||
+                          event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
+                    if (HardwareKeyboard.instance.isShiftPressed) {
+                      return KeyEventResult.ignored;
+                    }
+                    if (!_chatCtrl.isGenerating.value) {
+                      _send();
+                    }
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
+                child: TextField(
+                  controller: _msgController,
+                  maxLines: 5,
+                  minLines: 1,
+                  textInputAction: TextInputAction.newline,
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: context.text,
+                    height: 1.4,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Kirim transmisi ke The Wired... (Enter kirim, Shift+Enter baris baru)',
+                    hintStyle: TextStyle(
+                      fontFamily: 'Consolas',
+                      fontSize: 13,
+                      color: context.textD,
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.fromLTRB(10, 14, 8, 14),
+                  ),
                 ),
-                onSubmitted: (_) => _send(),
               ),
             ),
 
             // Send / Stop
             Padding(
-              padding: const EdgeInsets.only(right: 8, bottom: 6),
+              padding: const EdgeInsets.only(right: 8, bottom: 7),
               child: Obx(
                 () => _chatCtrl.isGenerating.value
                     ? _circleButton(
                         icon: Icons.stop_rounded,
                         color: AppColors.red,
                         onTap: _chatCtrl.stopGeneration,
-                        tooltip: 'Stop',
+                        tooltip: 'Hentikan',
                       )
                     : _circleButton(
                         icon: Icons.arrow_upward_rounded,
-                        color: AppColors.accent,
+                        color: AppColors.accentDim,
                         onTap: _send,
-                        tooltip: 'Send',
+                        tooltip: 'Kirim',
                       ),
               ),
             ),
@@ -1116,14 +1274,52 @@ class _HomeScreenState extends State<HomeScreen> {
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(5),
         child: Container(
           width: 36,
           height: 36,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          child: Icon(icon, size: 20, color: Colors.white),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(
+              color: AppColors.accent.withValues(alpha: 0.45),
+              width: 1,
+            ),
+          ),
+          child: Icon(icon, size: 19, color: Colors.white),
         ),
       ),
     );
   }
+}
+
+/// Subtle static Copland OS iris & coordinate grid behind the chat workspace.
+class _WiredAmbientPainter extends CustomPainter {
+  const _WiredAmbientPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.48;
+    final r = (size.width < size.height ? size.width : size.height) * 0.34;
+
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..color = AppColors.wiredBlue.withValues(alpha: 0.08);
+
+    for (final factor in [0.45, 0.72, 1.0, 1.28]) {
+      canvas.drawCircle(Offset(cx, cy), r * factor, ringPaint);
+    }
+
+    final gridPaint = Paint()
+      ..strokeWidth = 0.8
+      ..color = AppColors.wiredBlue.withValues(alpha: 0.05);
+
+    canvas.drawLine(Offset(0, cy), Offset(size.width, cy), gridPaint);
+    canvas.drawLine(Offset(cx, 0), Offset(cx, size.height), gridPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

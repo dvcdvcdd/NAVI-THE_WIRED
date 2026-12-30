@@ -1,24 +1,24 @@
-```
-# Dependencies
+# Dependencies & Flutter tooling
 .pub/
 .buildlog
 .flutter-plugins
+.flutter-plugins-dependencies
 .flutter-plugin-dependencies
 .packages
 
-# Build outputs
+# Build outputs & local models (never push multi-GB GGUF files to GitHub)
 build/
 .dart_tool/
+Shared_Models_Backup/
+*.gguf
+*.gguf.part
 
 # Environment
 .env
 .env.local
 *.env.*
 
-# Logs
+# Logs & OS files
 *.log
-
-# OS generated files
 .DS_Store
 Thumbs.db
-```

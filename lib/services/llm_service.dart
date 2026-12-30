@@ -147,10 +147,8 @@ class LlmService extends GetxService {
         return;
       }
 
-      // Use smaller context on Android to prevent OOM kills.
-      // Desktop can handle 2048, but Android devices with limited RAM
-      // need 1024 to avoid the Low Memory Killer (LMK).
-      final contextSize = Platform.isAndroid ? 1024 : 2048;
+      // Optimized context & batch sizing for fast desktop CPU inference
+      final contextSize = Platform.isAndroid ? 1024 : 1536;
 
       // Map the string backend to GpuBackend enum
       final storage = Get.find<ChatStorageService>();
@@ -169,16 +167,23 @@ class LlmService extends GetxService {
       // Read gpu layers
       final userGpuLayers = storage.gpuLayers;
 
-      // Optimize threads: 4 for both generation and batch processing to keep memory stable.
+      // Use all physical cores on quad-core desktop CPUs (e.g. i5-6600 = 4 threads)
+      final cpuCores = Platform.numberOfProcessors;
+      final optimalThreads = Platform.isAndroid
+          ? (cpuCores > 4 ? 4 : cpuCores.clamp(2, 4))
+          : cpuCores.clamp(2, 8);
+
       final params = ModelParams(
         contextSize: contextSize,
-        gpuLayers: userGpuLayers, 
+        gpuLayers: userGpuLayers,
         preferredBackend: parsedBackend,
-        numberOfThreads: Platform.numberOfProcessors > 4 ? 4 : 0, 
-        numberOfThreadsBatch: Platform.numberOfProcessors > 4 ? 4 : 0,
+        numberOfThreads: optimalThreads,
+        numberOfThreadsBatch: optimalThreads,
+        batchSize: 512,
+        microBatchSize: 256,
       );
 
-      log?.info('Backend=$parsedBackend, GPU layers=$userGpuLayers, ctx=$contextSize, threads=${Platform.numberOfProcessors > 4 ? 4 : 0}', source: 'LLM');
+      log?.info('Backend=$parsedBackend, GPU layers=$userGpuLayers, ctx=$contextSize, threads=$optimalThreads', source: 'LLM');
 
       await _engine!.loadModel(path, modelParams: params);
       progressTimer.cancel();
@@ -257,10 +262,11 @@ class LlmService extends GetxService {
     r'<\|user\|>|<\|im_start\|>\s*user|<start_of_turn>\s*user|\[INST\]',
   );
 
-  /// Generate a streaming response.
-  /// [messages] is a list of {role, content} maps.
-  /// [systemPrompt] is prepended as a system message.
-  /// Returns a Stream of String tokens.
+  /// Direct zero-buffering streaming generation via `_engine!.generate()`.
+  /// Avoids `_engine!.create()`'s GBNF grammar overhead & hidden `delta.thinking`
+  /// black-hole buffering so tokens appear LIVE immediately word-by-word,
+  /// while using each model family's true native prompt format (and pre-closing
+  /// `<think>\n\n</think>\n\n` on Qwen 3 so it answers directly with zero lag).
   Stream<String> generate({
     required List<Map<String, String>> messages,
     String? systemPrompt,
@@ -278,60 +284,47 @@ class LlmService extends GetxService {
     final stopwatch = Stopwatch()..start();
     int tokenCount = 0;
 
-    // Buffer to detect multi-token stop sequences
-    String buffer = '';
+    // Sliding window of last 10 messages keeps prompt ingestion & KV-cache fast
+    final recentMessages = messages.length > 10
+        ? messages.sublist(messages.length - 10)
+        : messages;
+
+    final prompt = _buildNativeFastPrompt(recentMessages, systemPrompt);
+
+    final params = GenerationParams(
+      maxTokens: 768,
+      temp: temperature,
+      topK: 32,
+      topP: 0.9,
+      minP: 0.06,
+      penalty: 1.15,
+      reusePromptPrefix: true,
+      streamBatchTokenThreshold: 1,
+      streamBatchByteThreshold: 8,
+      stopSequences: const [
+        '<|im_end|>',
+        '<|endoftext|>',
+        '<|im_start|>',
+        '<end_of_turn>',
+        '<start_of_turn>',
+        '<|eot_id|>',
+        '<|end|>',
+        '<|user|>',
+        '</s>',
+      ],
+    );
 
     try {
-      // Build the full prompt from messages
-      final prompt = _buildPrompt(messages, systemPrompt);
-
-      await for (final token in _engine!.generate(prompt)) {
+      await for (final token in _engine!.generate(prompt, params: params)) {
+        if (token.isEmpty) continue;
         tokenCount++;
         if (stopwatch.elapsedMilliseconds > 0) {
           tokensPerSecond.value =
               tokenCount / (stopwatch.elapsedMilliseconds / 1000);
         }
 
-        // Accumulate into buffer for stop-pattern detection
-        buffer += token;
-
-        // Check if model is hallucinating a user turn — stop immediately
-        if (_userTurnPattern.hasMatch(buffer)) {
-          final cleaned = buffer
-              .replaceAll(_stopPatterns, '')
-              .replaceAll(_userTurnPattern, '')
-              .trim();
-          if (cleaned.isNotEmpty) {
-            yield cleaned;
-          }
-          break;
-        }
-
-        // Check if buffer contains any stop pattern
-        if (_stopPatterns.hasMatch(buffer)) {
-          // Yield everything before the stop pattern, then stop
-          final cleaned = buffer.replaceAll(_stopPatterns, '').trim();
-          if (cleaned.isNotEmpty) {
-            yield cleaned;
-          }
-          break;
-        }
-
-        // If buffer is getting long enough that we know it's safe, flush it
-        // Keep last 30 chars to detect split stop sequences
-        if (buffer.length > 40) {
-          final safe = buffer.substring(0, buffer.length - 30);
-          buffer = buffer.substring(buffer.length - 30);
-          yield safe;
-        }
-      }
-
-      // Flush any remaining buffer (cleaning all control patterns)
-      if (buffer.isNotEmpty) {
-        final cleaned = buffer
-            .replaceAll(_stopPatterns, '')
-            .replaceAll(_userTurnPattern, '')
-            .trim();
+        // Strip any stray control tag fragments and stream immediately (zero buffer lag!)
+        final cleaned = token.replaceAll(_stopPatterns, '');
         if (cleaned.isNotEmpty) {
           yield cleaned;
         }
@@ -344,10 +337,84 @@ class LlmService extends GetxService {
     }
   }
 
+  /// Formats messages directly in the loaded model's native chat format without
+  /// Jinja/PEG/GBNF overhead, pre-closing `<think>` on Qwen 3 for instant output.
+  String _buildNativeFastPrompt(
+    List<Map<String, String>> messages,
+    String? systemPrompt,
+  ) {
+    final fname = loadedModelFilename.toLowerCase();
+    final sys = systemPrompt?.replaceAll('/no_think', '').trim() ?? '';
+    final sb = StringBuffer();
+
+    final isQwen3 = fname.contains('qwen3') || fname.contains('qwen-3');
+    final isChatMl = isQwen3 ||
+        fname.contains('qwen') ||
+        fname.contains('dolphin') ||
+        fname.contains('hermes');
+    final isGemma = fname.contains('gemma');
+    final isLlama3 = fname.contains('llama3') || fname.contains('llama-3');
+
+    if (isChatMl) {
+      if (sys.isNotEmpty) {
+        sb.write('<|im_start|>system\n$sys<|im_end|>\n');
+      }
+      for (final msg in messages) {
+        final role = (msg['role'] ?? 'user').toLowerCase();
+        final content = (msg['content'] ?? '').trim();
+        if (content.isEmpty) continue;
+        sb.write('<|im_start|>$role\n$content<|im_end|>\n');
+      }
+      if (isQwen3) {
+        // Official Qwen 3 pre-closed empty think block -> skips thinking 100%
+        // and streams the direct answer immediately from token #1!
+        sb.write('<|im_start|>assistant\n<think>\n\n</think>\n\n');
+      } else {
+        sb.write('<|im_start|>assistant\n');
+      }
+      return sb.toString();
+    }
+
+    if (isGemma) {
+      bool systemInjected = false;
+      for (final msg in messages) {
+        final rawRole = (msg['role'] ?? 'user').toLowerCase();
+        final gemmaRole = rawRole == 'assistant' ? 'model' : 'user';
+        var content = (msg['content'] ?? '').trim();
+        if (content.isEmpty) continue;
+        if (!systemInjected && gemmaRole == 'user' && sys.isNotEmpty) {
+          content = '$sys\n\n$content';
+          systemInjected = true;
+        }
+        sb.write('<start_of_turn>$gemmaRole\n$content<end_of_turn>\n');
+      }
+      sb.write('<start_of_turn>model\n');
+      return sb.toString();
+    }
+
+    if (isLlama3) {
+      if (sys.isNotEmpty) {
+        sb.write('<|start_header_id|>system<|end_header_id|>\n\n$sys<|eot_id|>');
+      }
+      for (final msg in messages) {
+        final role = (msg['role'] ?? 'user').toLowerCase();
+        final content = (msg['content'] ?? '').trim();
+        if (content.isEmpty) continue;
+        sb.write('<|start_header_id|>$role<|end_header_id|>\n\n$content<|eot_id|>');
+      }
+      sb.write('<|start_header_id|>assistant<|end_header_id|>\n\n');
+      return sb.toString();
+    }
+
+    // Fallback (Phi-3 / generic)
+    return _buildPrompt(messages, sys);
+  }
+
   /// Generate a chat completion using llamadart's chat-template API.
   Stream<String> generateChatCompletion({
     required List<LlamaChatMessage> messages,
     GenerationParams params = const GenerationParams(),
+    bool enableThinking = false,
   }) async* {
     if (_engine == null || !isLoaded.value) {
       throw StateError('No model loaded. Call loadModel() first.');
@@ -366,6 +433,7 @@ class LlmService extends GetxService {
         messages,
         params: params,
         toolChoice: ToolChoice.none,
+        enableThinking: enableThinking,
       )) {
         final choice = chunk.choices.isNotEmpty ? chunk.choices.first : null;
         final content = choice?.delta.content;

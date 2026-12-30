@@ -68,10 +68,12 @@ class _SettingsBody extends StatelessWidget {
                   ),
                 if (!showBackButton) const SizedBox(width: 16),
                 Text(
-                  'Settings',
+                  'SYSTEM CONFIG // COPLAND OS',
                   style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Consolas',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.1,
                     color: context.text,
                   ),
                 ),

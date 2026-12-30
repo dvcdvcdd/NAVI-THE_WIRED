@@ -112,12 +112,18 @@ class ChatController extends GetxController {
         temperature: temperature.value,
       );
 
+      var lastRefresh = DateTime.fromMillisecondsSinceEpoch(0);
       await for (final token in stream) {
         streamedResponse.value += token;
         aiMsg.content = streamedResponse.value;
-        // Throttle UI refreshes
-        chats.refresh();
+        // 25ms UI refresh throttle (~40fps) for instant live token streaming
+        final now = DateTime.now();
+        if (now.difference(lastRefresh).inMilliseconds >= 25) {
+          lastRefresh = now;
+          chats.refresh();
+        }
       }
+      chats.refresh();
     } catch (e) {
       if (aiMsg.content.isEmpty) {
         aiMsg.content = '⚠ Error: ${e.toString()}';

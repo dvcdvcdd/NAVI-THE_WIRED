@@ -24,35 +24,118 @@ class ChatSidebar extends StatelessWidget {
 
     return Column(
       children: [
-        // New chat button
+        // ── NAVI / Copland OS Brand Header ────────────────────────
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: context.border, width: 1)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppColors.darkBg,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: AppColors.accent.withValues(alpha: 0.7),
+                    width: 1,
+                  ),
+                ),
+                child: Image.asset(
+                  'assets/copland_logo.png',
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'NAVI',
+                      style: TextStyle(
+                        fontFamily: 'Georgia',
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 2.2,
+                        color: context.text,
+                      ),
+                    ),
+                    Text(
+                      'COPLAND OS // WIRED',
+                      style: TextStyle(
+                        fontFamily: 'Consolas',
+                        fontSize: 10,
+                        letterSpacing: 1.0,
+                        color: AppColors.accent.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // ── New Session button ────────────────────────────────────
         if (showNewChatButton)
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: SizedBox(
               width: double.infinity,
-              child: ElevatedButton.icon(
+              child: OutlinedButton.icon(
                 onPressed: onNewChat,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text(
-                  'New Chat',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                icon: const Icon(Icons.add_rounded, size: 17, color: AppColors.accent),
+                label: Text(
+                  'NEW SESSION',
+                  style: TextStyle(
+                    fontFamily: 'Consolas',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.1,
+                    color: context.text,
+                  ),
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                  foregroundColor: context.text,
-                  elevation: 0,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: context.isDark
+                      ? AppColors.deepAzul.withValues(alpha: 0.35)
+                      : AppColors.lightBgPanel,
                   alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    side: BorderSide(color: context.border, width: 1),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  side: BorderSide(
+                    color: AppColors.accent.withValues(alpha: 0.45),
+                    width: 1,
                   ),
                 ),
               ),
             ),
           ),
 
-        // Chat list
+        // ── Section label ─────────────────────────────────────────
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+          child: Row(
+            children: [
+              Text(
+                'LAYER 00 // SESSIONS',
+                style: TextStyle(
+                  fontFamily: 'Consolas',
+                  fontSize: 10,
+                  letterSpacing: 1.0,
+                  color: context.textD,
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // ── Chat list ─────────────────────────────────────────────
         Expanded(
           child: Obx(() {
             final chats = ctrl.chats;
@@ -61,11 +144,16 @@ class ChatSidebar extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.chat_bubble_outline, size: 36, color: context.textD),
-                    const SizedBox(height: 12),
+                    Icon(Icons.hub_outlined, size: 32, color: context.textD),
+                    const SizedBox(height: 10),
                     Text(
-                      'No chats yet',
-                      style: TextStyle(fontSize: 13, color: context.textD),
+                      'NO ACTIVE SESSIONS',
+                      style: TextStyle(
+                        fontFamily: 'Consolas',
+                        fontSize: 11,
+                        letterSpacing: 0.8,
+                        color: context.textD,
+                      ),
                     ),
                   ],
                 ),
@@ -80,24 +168,37 @@ class ChatSidebar extends StatelessWidget {
                 final isActive = chat.id == ctrl.activeChatId.value;
 
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
+                  padding: const EdgeInsets.only(bottom: 3),
                   child: Material(
                     color: isActive ? context.bgHover : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(5),
                     child: InkWell(
                       onTap: () => onSelectChat(chat.id),
-                      borderRadius: BorderRadius.circular(8),
-                      hoverColor: context.bgHover,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      borderRadius: BorderRadius.circular(5),
+                      hoverColor: context.bgHover.withValues(alpha: 0.7),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border(
+                            left: BorderSide(
+                              color: isActive ? AppColors.accent : Colors.transparent,
+                              width: 2.5,
+                            ),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                         child: Row(
                           children: [
-                            Icon(
-                              Icons.chat_bubble_outline_rounded,
-                              size: 15,
-                              color: isActive ? context.text : context.textD,
+                            Text(
+                              '>',
+                              style: TextStyle(
+                                fontFamily: 'Consolas',
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: isActive ? AppColors.accent : context.textD,
+                              ),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 chat.title,
@@ -110,7 +211,6 @@ class ChatSidebar extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            // Delete button with confirmation
                             SizedBox(
                               width: 24,
                               height: 24,
@@ -119,6 +219,7 @@ class ChatSidebar extends StatelessWidget {
                                 icon: Icon(Icons.close_rounded, size: 14, color: context.textD),
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(),
+                                tooltip: 'Hapus sesi',
                               ),
                             ),
                           ],
@@ -132,19 +233,31 @@ class ChatSidebar extends StatelessWidget {
           }),
         ),
 
-        // Footer
+        // ── Footer ────────────────────────────────────────────────
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: context.borderFaint)),
           ),
           child: Row(
             children: [
-              Icon(Icons.save_outlined, size: 14, color: context.textD),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.accent,
+                ),
+              ),
               const SizedBox(width: 8),
               Text(
-                'Chats saved locally',
-                style: TextStyle(fontSize: 11, color: context.textD),
+                'LOCAL MEMORY // OFFLINE',
+                style: TextStyle(
+                  fontFamily: 'Consolas',
+                  fontSize: 10,
+                  letterSpacing: 0.7,
+                  color: context.textD,
+                ),
               ),
             ],
           ),
@@ -158,23 +271,28 @@ class ChatSidebar extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: context.bgPanel,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: context.border),
+        ),
         title: Text(
-          'Delete Chat',
+          'TERMINATE SESSION',
           style: TextStyle(
+            fontFamily: 'Consolas',
             color: context.text,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.8,
           ),
         ),
         content: Text(
-          'Delete "$chatTitle"?\nThis action cannot be undone.',
+          'Hapus sesi "$chatTitle"?\nTindakan ini tidak dapat dibatalkan.',
           style: TextStyle(color: context.textM, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: TextStyle(color: context.textD)),
+            child: Text('Batal', style: TextStyle(color: context.textD)),
           ),
           ElevatedButton(
             onPressed: () {
@@ -183,10 +301,9 @@ class ChatSidebar extends StatelessWidget {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.red,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              foregroundColor: Colors.white,
             ),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+            child: const Text('Hapus'),
           ),
         ],
       ),
